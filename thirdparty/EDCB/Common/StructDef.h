@@ -36,9 +36,6 @@ struct REC_SETTING_DATA {
 	DWORD tunerID;				//強制的に使用Tunerを固定
 	//CMD_VER 2以降
 	vector<REC_FILE_SET_INFO> partialRecFolder;	//部分受信サービス録画のフォルダ
-	//CMD_VER 6以降
-	BYTE launchViewApp;			//予約開始時に視聴アプリを起動するかどうか(0:しない 1:する)
-	BYTE closeViewOnEnd;		//予約終了時に視聴アプリを閉じるかどうか(0:しない 1:する)
 	enum {
 		DIV_RECMODE = 5,		//recModeの録画モード情報以外の除数
 	};

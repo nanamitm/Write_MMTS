@@ -11,22 +11,6 @@ CInstanceManager<CWriteMain> g_instMng;
 
 #define PLUGIN_NAME L"デフォルト 188バイトTS出力 PlugIn"
 
-//Web UIがバイナリスキャンで読み取るメタ情報(embed.txtと同内容・Linux向け)
-// "デフォルト 188バイトTS出力 PlugIn" "書き込みバッファサイズ(byte)" "Teeコマンド" "Teeバッファサイズ(byte)" "Tee読み込み遅延(byte)"
-static volatile const char kPluginMeta[] =
-    "[[\"setting-59c4d329-ba81-4054-9f4d-d1900653338a\","
-    "\"\xe3\x83\x87\xe3\x83\x95\xe3\x82\xa9\xe3\x83\xab\xe3\x83\x88 188"
-    "\xe3\x83\x90\xe3\x82\xa4\xe3\x83\x88TS\xe5\x87\xba\xe5\x8a\x9b PlugIn\",0],"
-    "[0,\"SET\",\"Size\",\"\xe6\x9b\xb8\xe3\x81\x8d\xe8\xbe\xbc\xe3\x81\xbf"
-    "\xe3\x83\x90\xe3\x83\x83\xe3\x83\x95\xe3\x82\xa1\xe3\x82\xb5\xe3\x82\xa4"
-    "\xe3\x82\xba(byte)\",770048,0,268435456],"
-    "[0,\"SET\",\"TeeCmd\",\"Tee\xe3\x82\xb3\xe3\x83\x9e\xe3\x83\xb3\xe3\x83\x89\",\"\"],"
-    "[24,\"SET\",\"TeeSize\",\"Tee\xe3\x83\x90\xe3\x83\x83\xe3\x83\x95\xe3\x82\xa1"
-    "\xe3\x82\xb5\xe3\x82\xa4\xe3\x82\xba(byte)\",770048,0,268435456],"
-    "[24,\"SET\",\"TeeDelay\",\"Tee\xe8\xaa\xad\xe3\x81\xbf\xe8\xbe\xbc\xe3\x81\xbf"
-    "\xe9\x81\xb5\xe5\xbb\xb6(byte)\",0,0,2147483647],"
-    "[\"\"]]";
-
 #ifdef _WIN32
 #include "SettingDlg.h"
 #define DLL_EXPORT extern "C" __declspec(dllexport)
@@ -36,7 +20,7 @@ extern HINSTANCE g_instance;
 #endif
 
 //PlugInの名前を取得する
-//nameがNULL時は必要なサイズをnameSizeで返す
+//nameがnullptr時は必要なサイズをnameSizeで返す
 //通常nameSize=256で呼び出し
 //戻り値
 // TRUE（成功）、FALSE（失敗）
@@ -49,15 +33,14 @@ BOOL WINAPI GetPlugInName(
 	DWORD* nameSize
 	)
 {
-	(void)kPluginMeta; //リンカーによる除去を防ぐ
-	if( name == NULL ){
-		if( nameSize == NULL ){
+	if( name == nullptr ){
+		if( nameSize == nullptr ){
 			return FALSE;
 		}else{
 			*nameSize = (DWORD)wcslen(PLUGIN_NAME)+1;
 		}
 	}else{
-		if( nameSize == NULL ){
+		if( nameSize == nullptr ){
 			return FALSE;
 		}else{
 			if( *nameSize < (DWORD)wcslen(PLUGIN_NAME)+1 ){
@@ -137,7 +120,7 @@ BOOL WINAPI CreateCtrl(
 	DWORD* id
 	)
 {
-	if( id == NULL ){
+	if( id == nullptr ){
 		return FALSE;
 	}
 
@@ -177,7 +160,7 @@ BOOL WINAPI DeleteCtrl(
 	DWORD id
 	)
 {
-	if( g_instMng.pop(id) == NULL ){
+	if( g_instMng.pop(id) == nullptr ){
 		return FALSE;
 	}
 
@@ -201,7 +184,7 @@ BOOL WINAPI StartSave(
 	)
 {
 	std::shared_ptr<CWriteMain> ptr = g_instMng.find(id);
-	if( ptr == NULL ){
+	if( ptr == nullptr ){
 		return FALSE;
 	}
 
@@ -219,7 +202,7 @@ BOOL WINAPI StopSave(
 	)
 {
 	std::shared_ptr<CWriteMain> ptr = g_instMng.find(id);
-	if( ptr == NULL ){
+	if( ptr == nullptr ){
 		return FALSE;
 	}
 
@@ -227,7 +210,7 @@ BOOL WINAPI StopSave(
 }
 
 //実際に保存しているファイルパスを取得する（再生やバッチ処理に利用される）
-//filePathがNULL時は必要なサイズをfilePathSizeで返す
+//filePathがnullptr時は必要なサイズをfilePathSizeで返す
 //通常filePathSize=512で呼び出し
 //戻り値：
 // TRUE（成功）、FALSE（失敗）
@@ -243,13 +226,13 @@ BOOL WINAPI GetSaveFilePath(
 	)
 {
 	std::shared_ptr<CWriteMain> ptr = g_instMng.find(id);
-	if( ptr == NULL ){
+	if( ptr == nullptr ){
 		return FALSE;
 	}
 
-	if( filePathSize == NULL ){
+	if( filePathSize == nullptr ){
 		return FALSE;
-	}else if( filePath == NULL ){
+	}else if( filePath == nullptr ){
 		*filePathSize = (DWORD)ptr->GetSavePath().size() + 1;
 	}else if( *filePathSize < (DWORD)ptr->GetSavePath().size() + 1 ){
 		*filePathSize = (DWORD)ptr->GetSavePath().size() + 1;
@@ -279,7 +262,7 @@ BOOL WINAPI AddTSBuff(
 	)
 {
 	std::shared_ptr<CWriteMain> ptr = g_instMng.find(id);
-	if( ptr == NULL ){
+	if( ptr == nullptr ){
 		return FALSE;
 	}
 

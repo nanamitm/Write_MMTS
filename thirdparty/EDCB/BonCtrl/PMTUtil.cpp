@@ -11,11 +11,11 @@ CPMTUtil::CPMTUtil(void)
 	PCR_PID = 0xFFFF;
 }
 
-BOOL CPMTUtil::AddPacket(const CTSPacketUtil& packet)
+bool CPMTUtil::AddPacket(const CTSPacketUtil& packet)
 {
-	BOOL updated = FALSE;
-	if( buffUtil.Add188TS(packet) == TRUE ){
-		BYTE* section = NULL;
+	bool updated = false;
+	if( buffUtil.Add188TS(packet) == CTSBuffUtil::NO_ERR ){
+		BYTE* section = nullptr;
 		DWORD sectionSize = 0;
 		while( buffUtil.GetSectionBuff(&section, &sectionSize) ){
 			updated = DecodePMT(section, sectionSize) || updated;
@@ -24,12 +24,12 @@ BOOL CPMTUtil::AddPacket(const CTSPacketUtil& packet)
 	return updated;
 }
 
-BOOL CPMTUtil::DecodePMT(BYTE* data, DWORD dataSize)
+bool CPMTUtil::DecodePMT(BYTE* data, DWORD dataSize)
 {
-	if( data == NULL || dataSize < 3 ||
+	if( data == nullptr || dataSize < 3 ||
 	    (dataSize == lastSection.size() && std::equal(data, data + dataSize, lastSection.begin())) ){
 		//解析不要
-		return FALSE;
+		return false;
 	}
 
 	DWORD readSize = 0;
@@ -43,27 +43,27 @@ BOOL CPMTUtil::DecodePMT(BYTE* data, DWORD dataSize)
 	if( section_syntax_indicator != 1 ){
 		//固定値がおかしい
 		AddDebugLog(L"CPMTUtil::section_syntax_indicator Err");
-		return FALSE;
+		return false;
 	}
 	if( table_id != 0x02 ){
 		//table_idがおかしい
 		AddDebugLog(L"CPMTUtil::table_id Err");
-		return FALSE;
+		return false;
 	}
 	if( readSize+section_length > dataSize || section_length < 9 + 4 ){
 		//サイズ異常
 		AddDebugLogFormat(L"CPMTUtil::section_length %d Err", section_length);
-		return FALSE;
+		return false;
 	}
 	//CRCチェック
 	if( CalcCrc32(3+section_length, data) != 0 ){
 		AddDebugLog(L"CPMTUtil::crc32 Err");
-		return FALSE;
+		return false;
 	}
 	BYTE current_next_indicator = data[readSize+2]&0x01;
 	if( current_next_indicator == 0 ){
 		//解析不要
-		return FALSE;
+		return false;
 	}
 	lastSection.assign(data, data + dataSize);
 
@@ -75,14 +75,18 @@ BOOL CPMTUtil::DecodePMT(BYTE* data, DWORD dataSize)
 		WORD program_info_length = ((WORD)data[readSize+7]&0x0F)<<8 | data[readSize+8];
 		readSize += 9;
 
+		DWORD sectionEnd = (DWORD)section_length + 3 - 4;
+		DWORD programInfoEnd = min(readSize + program_info_length, sectionEnd);
 		//descriptor
-		WORD infoRead = 0;
-		while(readSize+1 < (DWORD)section_length+3-4 && infoRead < program_info_length){
+		while( readSize + 1 < programInfoEnd ){
 			BYTE descriptor_tag = data[readSize];
 			BYTE descriptor_length = data[readSize+1];
-			readSize+=2;
+			readSize += 2;
+			if( readSize + descriptor_length > programInfoEnd ){
+				break;
+			}
 
-			if( descriptor_tag == 0x09 && descriptor_length >= 4 && readSize+3 < (DWORD)section_length+3-4 ){
+			if( descriptor_tag == 0x09 && descriptor_length >= 4 ){
 				//CA
 				WORD CA_PID = ((WORD)data[readSize+2]&0x1F)<<8 | (WORD)data[readSize+3];
 				if (CA_PID != 0x1fff) {
@@ -90,11 +94,10 @@ BOOL CPMTUtil::DecodePMT(BYTE* data, DWORD dataSize)
 				}
 			}
 			readSize += descriptor_length;
-
-			infoRead+= 2+descriptor_length;
 		}
+		readSize = programInfoEnd;
 
-		while( readSize+4 < (DWORD)section_length+3-4 ){
+		while( readSize + 4 < sectionEnd ){
 			BYTE stream_type = data[readSize];
 			WORD elementary_PID = ((WORD)data[readSize+1]&0x1F)<<8 | data[readSize+2];
 			WORD ES_info_length = ((WORD)data[readSize+3]&0x0F)<<8 | data[readSize+4];
@@ -102,14 +105,17 @@ BOOL CPMTUtil::DecodePMT(BYTE* data, DWORD dataSize)
 
 			PIDList.emplace_back(elementary_PID, stream_type);
 
+			DWORD esInfoEnd = min(readSize + ES_info_length, sectionEnd);
 			//descriptor
-			infoRead = 0;
-			while(readSize+1 < (DWORD)section_length+3-4 && infoRead < ES_info_length){
+			while( readSize + 1 < esInfoEnd ){
 				BYTE descriptor_tag = data[readSize];
 				BYTE descriptor_length = data[readSize+1];
-				readSize+=2;
+				readSize += 2;
+				if( readSize + descriptor_length > esInfoEnd ){
+					break;
+				}
 
-				if( descriptor_tag == 0x09 && descriptor_length >= 4 && readSize+3 < (DWORD)section_length+3-4 ){
+				if( descriptor_tag == 0x09 && descriptor_length >= 4 ){
 					//CA
 					WORD CA_PID = ((WORD)data[readSize+2]&0x1F)<<8 | (WORD)data[readSize+3];
 					if (CA_PID != 0x1fff) {
@@ -117,13 +123,10 @@ BOOL CPMTUtil::DecodePMT(BYTE* data, DWORD dataSize)
 					}
 				}
 				readSize += descriptor_length;
-
-				infoRead+= 2+descriptor_length;
 			}
-
-//			readSize+=item->ES_info_length;
+			readSize = esInfoEnd;
 		}
 	}
 
-	return TRUE;
+	return true;
 }

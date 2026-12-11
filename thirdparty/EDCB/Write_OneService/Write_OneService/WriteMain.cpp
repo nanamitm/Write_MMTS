@@ -20,7 +20,7 @@ BOOL CWriteMain::InitializeDownstreamPlugin(
 	this->writePlugin.reset();
 	if( pluginPath.empty() == false && !this->file ){
 		this->writePlugin.reset(new CWritePlugInUtil);
-		if( this->writePlugin->Initialize(pluginPath) == FALSE ){
+		if( this->writePlugin->Initialize(pluginPath) == false ){
 			AddDebugLog(L"★CWriteMain::InitializeDownstreamPlugin Err");
 			this->writePlugin.reset();
 		}
@@ -35,6 +35,9 @@ BOOL CWriteMain::Start(
 	)
 {
 	Stop();
+	if( fileName == nullptr ){
+		return FALSE;
+	}
 
 	this->savePath = fileName;
 	this->targetSID = 0;
@@ -50,15 +53,15 @@ BOOL CWriteMain::Start(
 	}
 
 	if( this->writePlugin ){
-		if( this->writePlugin->Start(this->savePath.c_str(), overWriteFlag, createSize) == FALSE ){
+		if( this->writePlugin->Start(this->savePath.c_str(), overWriteFlag != FALSE, createSize) == false ){
 			this->savePath = L"";
 			return FALSE;
 		}
 		vector<WCHAR> path;
 		DWORD pathSize = 0;
-		if( this->writePlugin->GetSavePath(NULL, &pathSize) && pathSize > 0 ){
+		if( this->writePlugin->GetSavePath(nullptr, &pathSize) && pathSize > 0 ){
 			path.resize(pathSize);
-			if( this->writePlugin->GetSavePath(&path.front(), &pathSize) == FALSE ){
+			if( this->writePlugin->GetSavePath(&path.front(), &pathSize) == false ){
 				path.clear();
 			}
 		}
@@ -109,7 +112,7 @@ BOOL CWriteMain::Stop(
 		AddDebugLog(L"★CWriteMain::Stop CloseFile Err");
 		ret = FALSE;
 	}
-	if( this->writePlugin && this->writePlugin->Stop() == FALSE ){
+	if( this->writePlugin && this->writePlugin->Stop() == false ){
 		ret = FALSE;
 	}
 	this->writeFailed = false;
@@ -136,12 +139,12 @@ BOOL CWriteMain::Write(
 	DWORD* writeSize
 	)
 {
-	if( (this->writePlugin || this->file) && data != NULL && size > 0 && writeSize != NULL ){
+	if( (this->writePlugin || this->file) && data != nullptr && size > 0 && writeSize != nullptr ){
 		*writeSize = 0;
 		if( this->targetSID == 0 ){
 			//全サービスなので何も弄らない
 			if( this->writePlugin ){
-				if( this->writePlugin->Write(data, size, writeSize) == FALSE ){
+				if( this->writePlugin->Write(data, size, writeSize) == false ){
 					this->writeFailed = true;
 					return FALSE;
 				}
@@ -157,7 +160,7 @@ BOOL CWriteMain::Write(
 			//指定サービス
 			BYTE* outData;
 			DWORD outSize;
-			if( this->packetInit.GetTSData(data, size, &outData, &outSize) == FALSE ){
+			if( this->packetInit.GetTSData(data, size, &outData, &outSize) == false ){
 				outSize = 0;
 			}
 			this->outBuff.clear();
@@ -186,7 +189,7 @@ BOOL CWriteMain::Write(
 				DWORD remaining = (DWORD)(this->outBuff.size() - done);
 				DWORD write = 0;
 				if( this->writePlugin ){
-					if( this->writePlugin->Write(&this->outBuff[done], remaining, &write) == FALSE || write == 0 || write > remaining ){
+					if( this->writePlugin->Write(&this->outBuff[done], remaining, &write) == false || write == 0 || write > remaining ){
 						return FailWrite();
 					}
 				}else{

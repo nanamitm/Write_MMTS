@@ -16,7 +16,7 @@
 
 CSendCtrlCmd::CSendCtrlCmd(void)
 {
-	this->tcpFlag = FALSE;
+	this->tcpFlag = false;
 	this->connectTimeOut = CONNECT_TIMEOUT;
 
 	this->pipeName = CMD2_EPG_SRV_PIPE;
@@ -29,7 +29,7 @@ CSendCtrlCmd::CSendCtrlCmd(void)
 CSendCtrlCmd::~CSendCtrlCmd(void)
 {
 #if !defined(SEND_CTRL_CMD_NO_TCP) && defined(_WIN32)
-	SetSendMode(FALSE);
+	SetSendMode(false);
 #endif
 }
 
@@ -37,18 +37,18 @@ CSendCtrlCmd::~CSendCtrlCmd(void)
 
 //コマンド送信方法の設定
 //引数：
-// tcpFlag		[IN] TRUE：TCP/IPモード、FALSE：名前付きパイプモード
+// tcpFlag		[IN] true：TCP/IPモード、false：名前付きパイプモード
 void CSendCtrlCmd::SetSendMode(
-	BOOL tcpFlag_
+	bool tcpFlag_
 	)
 {
-	if( this->tcpFlag == FALSE && tcpFlag_ ){
+	if( this->tcpFlag == false && tcpFlag_ ){
 		WSAData wsaData;
 		WSAStartup(MAKEWORD(2, 2), &wsaData);
-		this->tcpFlag = TRUE;
-	}else if( this->tcpFlag && tcpFlag_ == FALSE ){
+		this->tcpFlag = true;
+	}else if( this->tcpFlag && tcpFlag_ == false ){
 		WSACleanup();
-		this->tcpFlag = FALSE;
+		this->tcpFlag = false;
 	}
 }
 
@@ -117,17 +117,39 @@ void CSendCtrlCmd::SetConnectTimeOut(
 
 namespace
 {
+//応答のデータサイズの上限。番組情報の一括取得などに備えて要求側(CCmdStream::MAX_REQUEST_DATA_SIZE)より大きくする
+const DWORD MAX_RESPONSE_DATA_SIZE = 1024 * 1024 * 1024;
+
+//受信したヘッダから応答の領域を確保する。不正なサイズや確保できないときはfalse
+bool PrepareResponse(const BYTE (&head)[8], CCmdStream* res)
+{
+	DWORD dataSize = head[4] | head[5] << 8 | head[6] << 16 | (DWORD)head[7] << 24;
+	if( dataSize > MAX_RESPONSE_DATA_SIZE ){
+		AddDebugLogFormat(L"CSendCtrlCmd: Deny response size:%u", dataSize);
+		return false;
+	}
+	res->SetParam(head[0] | head[1] << 8 | head[2] << 16 | (DWORD)head[3] << 24);
+	try{
+		res->Resize(dataSize);
+	}catch( std::exception& ){
+		//呼び出し元のスレッドを例外で終わらせない
+		AddDebugLogFormat(L"CSendCtrlCmd: Cannot allocate response size:%u", dataSize);
+		return false;
+	}
+	return true;
+}
+
 DWORD SendPipe(const wstring& pipeName, DWORD timeOut, const CCmdStream& cmd, CCmdStream* res)
 {
 #ifdef _WIN32
 	//接続待ち
 	//CreateEvent()してはいけない。イベントを作成するのはサーバの仕事のはず
 	//CreateEvent()してしまうとサーバが終了した後は常にタイムアウトまで待たされることになる
-	HANDLE waitEvent = NULL;
+	HANDLE waitEvent = nullptr;
 	if( pipeName.find(L"Pipe") != wstring::npos ){
 		waitEvent = OpenEvent(SYNCHRONIZE, FALSE, (L"Global\\" + pipeName).replace(7 + pipeName.find(L"Pipe"), 4, L"Connect").c_str());
 	}
-	if( waitEvent == NULL ){
+	if( waitEvent == nullptr ){
 		return CMD_ERR_CONNECT;
 	}
 	DWORD dwRet = WaitForSingleObject(waitEvent, timeOut);
@@ -139,7 +161,7 @@ DWORD SendPipe(const wstring& pipeName, DWORD timeOut, const CCmdStream& cmd, CC
 	}
 
 	//接続
-	HANDLE pipe = CreateFile((L"\\\\.\\pipe\\" + pipeName).c_str(), GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+	HANDLE pipe = CreateFile((L"\\\\.\\pipe\\" + pipeName).c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
 	if( pipe == INVALID_HANDLE_VALUE ){
 		AddDebugLogFormat(L"*+* ConnectPipe Err:%d", GetLastError());
 		return CMD_ERR_CONNECT;
@@ -179,9 +201,20 @@ DWORD SendPipe(const wstring& pipeName, DWORD timeOut, const CCmdStream& cmd, CC
 	//送信
 	DWORD n;
 #ifdef _WIN32
-	if( WriteFile(pipe, cmd.GetStream(), cmd.GetStreamSize(), &n, NULL) == FALSE ){
+	if( WriteFile(pipe, cmd.GetStream(), cmd.GetStreamSize(), &n, nullptr) == FALSE ){
 #else
-	if( send(sock, cmd.GetStream(), cmd.GetStreamSize(), 0) != (int)cmd.GetStreamSize() ){
+	DWORD sent = 0;
+	while( sent < cmd.GetStreamSize() ){
+		int m = (int)send(sock, cmd.GetStream() + sent, cmd.GetStreamSize() - sent, 0);
+		if( m < 0 && errno == EINTR ){
+			continue;
+		}
+		if( m <= 0 ){
+			break;
+		}
+		sent += m;
+	}
+	if( sent != cmd.GetStreamSize() ){
 #endif
 		closeFile();
 		return CMD_ERR;
@@ -191,19 +224,17 @@ DWORD SendPipe(const wstring& pipeName, DWORD timeOut, const CCmdStream& cmd, CC
 	BYTE head[8];
 	n = 0;
 #ifdef _WIN32
-	for( DWORD m; n < sizeof(head) && ReadFile(pipe, head + n, sizeof(head) - n, &m, NULL); n += m );
+	for( DWORD m; n < sizeof(head) && ReadFile(pipe, head + n, sizeof(head) - n, &m, nullptr); n += m );
 #else
 	for( int m; n < sizeof(head) && (m = (int)recv(sock, head + n, sizeof(head) - n, 0)) > 0; n += m );
 #endif
-	if( n != sizeof(head) ){
+	if( n != sizeof(head) || PrepareResponse(head, res) == false ){
 		closeFile();
 		return CMD_ERR;
 	}
-	res->SetParam(head[0] | head[1] << 8 | head[2] << 16 | (DWORD)head[3] << 24);
-	res->Resize(head[4] | head[5] << 8 | head[6] << 16 | (DWORD)head[7] << 24);
 	n = 0;
 #ifdef _WIN32
-	for( DWORD m; n < res->GetDataSize() && ReadFile(pipe, res->GetData() + n, res->GetDataSize() - n, &m, NULL); n += m );
+	for( DWORD m; n < res->GetDataSize() && ReadFile(pipe, res->GetData() + n, res->GetDataSize() - n, &m, nullptr); n += m );
 #else
 	for( int m; n < res->GetDataSize() && (m = (int)recv(sock, res->GetData() + n, res->GetDataSize() - n, 0)) > 0; n += m );
 #endif
@@ -217,6 +248,19 @@ DWORD SendPipe(const wstring& pipeName, DWORD timeOut, const CCmdStream& cmd, CC
 }
 
 #if !defined(SEND_CTRL_CMD_NO_TCP) && defined(_WIN32)
+
+int SendAll(SOCKET sock, const char* buf, int len, int flags)
+{
+	int n = 0;
+	while( n < len ){
+		int ret = (int)send(sock, buf + n, len - n, flags);
+		if( ret <= 0 ){
+			return ret;
+		}
+		n += ret;
+	}
+	return n;
+}
 
 int RecvAll(SOCKET sock, char* buf, int len, int flags)
 {
@@ -258,7 +302,7 @@ DWORD SendTCP(const wstring& ip, DWORD port, DWORD timeOut, const CCmdStream& cm
 		unsigned long x = 1;
 		if( ioctlsocket(sock, FIONBIO, &x) == SOCKET_ERROR ||
 		    (connect(sock, result->ai_addr, (int)result->ai_addrlen) == SOCKET_ERROR &&
-		     (WSAGetLastError() != WSAEWOULDBLOCK || select((int)sock + 1, NULL, &wmask, NULL, &tv) != 1)) ){
+		     (WSAGetLastError() != WSAEWOULDBLOCK || select((int)sock + 1, nullptr, &wmask, nullptr, &tv) != 1)) ){
 			closesocket(sock);
 			sock = INVALID_SOCKET;
 		}else{
@@ -276,18 +320,16 @@ DWORD SendTCP(const wstring& ip, DWORD port, DWORD timeOut, const CCmdStream& cm
 	}
 
 	//送信
-	if( send(sock, (const char*)cmd.GetStream(), cmd.GetStreamSize(), 0) != (int)cmd.GetStreamSize() ){
+	if( SendAll(sock, (const char*)cmd.GetStream(), (int)cmd.GetStreamSize(), 0) != (int)cmd.GetStreamSize() ){
 		closesocket(sock);
 		return CMD_ERR;
 	}
 	//受信
 	BYTE head[8];
-	if( RecvAll(sock, (char*)head, sizeof(head), 0) != (int)sizeof(head) ){
+	if( RecvAll(sock, (char*)head, sizeof(head), 0) != (int)sizeof(head) || PrepareResponse(head, res) == false ){
 		closesocket(sock);
 		return CMD_ERR;
 	}
-	res->SetParam(head[0] | head[1] << 8 | head[2] << 16 | (DWORD)head[3] << 24);
-	res->Resize(head[4] | head[5] << 8 | head[6] << 16 | (DWORD)head[7] << 24);
 	if( RecvAll(sock, (char*)res->GetData(), res->GetDataSize(), 0) != (int)res->GetDataSize() ){
 		closesocket(sock);
 		return CMD_ERR;
@@ -305,10 +347,10 @@ DWORD CSendCtrlCmd::SendCmdStream(const CCmdStream& cmd, CCmdStream* res)
 	DWORD ret = CMD_ERR;
 	CCmdStream tmpRes;
 
-	if( res == NULL ){
+	if( res == nullptr ){
 		res = &tmpRes;
 	}
-	if( this->tcpFlag == FALSE ){
+	if( this->tcpFlag == false ){
 		ret = SendPipe(this->pipeName, this->connectTimeOut, cmd, res);
 	}
 #if !defined(SEND_CTRL_CMD_NO_TCP) && defined(_WIN32)

@@ -17,9 +17,7 @@
 //#define CMD_VER 2	//バージョン情報追加対応　録画設定への部分受信録画フォルダ指定追加
 //#define CMD_VER 3	//検索条件に同一録画チェック追加
 //#define CMD_VER 4	//録画済み情報にプロテクト追加
-//#define CMD_VER 5 //予定ファイル名追加
-//#define CMD_VER 6 //録画設定に視聴アプリ起動フラグ追加
-#define CMD_VER 7 //録画設定に視聴アプリ終了フラグ追加
+#define CMD_VER 5 //予定ファイル名追加
 
 //コマンド
 //コメントはコマンド送信側視点で、送信側の目的または受信側の動作を説明する
@@ -154,7 +152,6 @@
 #define CMD2_VIEW_APP_REC_FILE_PATH			1226 //録画ファイルパスを取得
 #define CMD2_VIEW_APP_REC_STOP_ALL			1227 //即時録画を停止
 #define CMD2_VIEW_APP_REC_WRITE_SIZE		1228 //ファイル出力したサイズを取得
-#define CMD2_VIEW_APP_CLOSE_VIEW_APP		1229 //視聴アプリを閉じる
 #define CMD2_VIEW_APP_EPGCAP_START			1241 //EPG取得開始
 #define CMD2_VIEW_APP_EPGCAP_STOP			1242 //EPG取得停止
 #define CMD2_VIEW_APP_SEARCH_EVENT			1251 //番組情報の検索
@@ -162,7 +159,18 @@
 //TVTest連携のストリーミング配信専用
 #define CMD2_VIEW_APP_TT_SET_CTRL			1261 //ストリーミング配信制御IDの設定
 
+#define CMD_SUCCESS			1 //成功
+#define CMD_ERR				0 //汎用エラー
+#define CMD_NON_SUPPORT		203 //未サポートのコマンド
+#define CMD_ERR_INVALID_ARG	204 //引数エラー
+#define CMD_ERR_CONNECT		205 //サーバーにコネクトできなかった
+#define CMD_ERR_DISCONNECT	206 //サーバーから切断された
+#define CMD_ERR_TIMEOUT		207 //タイムアウト発生
+#define CMD_ERR_BUSY		208 //ビジー状態で現在処理できない（EPGデータ読み込み中、録画中など）
+#define CMD_NO_RES			250 //コマンドの応答を保留したい（サーバー内部で使用）
+#define CMD_NO_RES_THREAD	251 //コマンドの応答にスレッドを使いたい（サーバー内部で使用）
 
+#ifdef EDCB_REPLY_TO_OLD_CTRL_CMD
 //旧バージョン互換コマンド
 #define CMD_EPG_SRV_GET_RESERVE_INFO	12 //予約情報取得
 #define CMD_EPG_SRV_ADD_RESERVE			13 //予約追加
@@ -177,5 +185,6 @@
 #define OLD_CMD_SUCCESS			0 //成功
 #define OLD_CMD_ERR				1 //汎用エラー
 #define OLD_CMD_NEXT			2 //Enumコマンド用、続きあり
+#endif
 
 #endif
